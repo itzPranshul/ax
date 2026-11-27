@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/google/ax/internal/controller"
+	"github.com/google/ax/internal/lock"
 	"github.com/google/ax/internal/server"
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/store/memory"
@@ -44,7 +45,7 @@ import (
 
 func TestServerHealthzHTTP(t *testing.T) {
 	memStore := memory.NewStore()
-	srv := server.NewServer(memStore, newTestTaskManager(substratetest.NewServer(t)))
+	srv := server.NewServer(memStore, lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t)))
 
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	rec := httptest.NewRecorder()
@@ -68,7 +69,7 @@ func TestServerHealthzHTTP(t *testing.T) {
 
 func TestServerGRPC(t *testing.T) {
 	memStore := memory.NewStore()
-	srv := server.NewServer(memStore, newTestTaskManager(substratetest.NewServer(t)))
+	srv := server.NewServer(memStore, lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t)))
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -281,7 +282,7 @@ func TestServerGRPC(t *testing.T) {
 // checks the page size and page token rules, which the kinds share, on models.
 func TestServer_ListPagination(t *testing.T) {
 	st := memory.NewStore()
-	srv := server.NewServer(st, newTestTaskManager(substratetest.NewServer(t)))
+	srv := server.NewServer(st, lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t)))
 	ctx := context.Background()
 
 	for _, name := range []string{"a", "b", "c", "d"} {
@@ -382,7 +383,7 @@ func resourceNames[T interface{ GetMetadata() *v1alpha1.ObjectMeta }](resources 
 // labels. The server rejects them up front instead of failing during Substrate
 // actor creation.
 func TestCreate_RejectsInvalidNames(t *testing.T) {
-	srv := server.NewServer(memory.NewStore(), newTestTaskManager(substratetest.NewServer(t)))
+	srv := server.NewServer(memory.NewStore(), lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t)))
 	ctx := context.Background()
 
 	for _, meta := range []*v1alpha1.ObjectMeta{
@@ -427,7 +428,7 @@ func TestCreate_RejectsInvalidNames(t *testing.T) {
 }
 
 func TestCreateTask_ValidatesWorkspaceBinding(t *testing.T) {
-	srv := server.NewServer(memory.NewStore(), newTestTaskManager(substratetest.NewServer(t)))
+	srv := server.NewServer(memory.NewStore(), lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t)))
 	ctx := context.Background()
 
 	_, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
@@ -504,7 +505,7 @@ func TestCreateTask_RequiresBoundWorkspace(t *testing.T) {
 			}
 			sub := substratetest.NewServer(t)
 			rec := newTestTaskManager(sub)
-			srv := server.NewServer(st, rec)
+			srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 
 			task := &v1alpha1.Task{
 				Metadata: &v1alpha1.ObjectMeta{Atespace: tc.taskAtespace, Name: "task"},
@@ -595,7 +596,7 @@ func TestCreateTask_RequiresBoundGateway(t *testing.T) {
 			}
 			sub := substratetest.NewServer(t)
 			rec := newTestTaskManager(sub)
-			srv := server.NewServer(st, rec)
+			srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 
 			_, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
 				Metadata: &v1alpha1.ObjectMeta{Atespace: tc.taskAtespace, Name: "task"},
@@ -649,7 +650,7 @@ func TestServer_GatewayRulesAreCopiedOnce(t *testing.T) {
 	ctx := context.Background()
 	mem := memory.NewStore()
 	sub := substratetest.NewServer(t)
-	srv := server.NewServer(mem, newTestTaskManager(sub))
+	srv := server.NewServer(mem, lock.NewMemoryLocker(), newTestTaskManager(sub))
 	saveGateway := func(hostname string) {
 		t.Helper()
 		if err := mem.SaveGateway(ctx, &v1alpha1.Gateway{
@@ -750,7 +751,7 @@ func TestServer_SuspendTask_RunningTaskWithoutGatewayRules(t *testing.T) {
 	ctx := context.Background()
 	mem := memory.NewStore()
 	sub := substratetest.NewServer(t)
-	srv := server.NewServer(mem, newTestTaskManager(sub))
+	srv := server.NewServer(mem, lock.NewMemoryLocker(), newTestTaskManager(sub))
 	if err := mem.SaveGateway(ctx, &v1alpha1.Gateway{
 		Metadata: &v1alpha1.ObjectMeta{Name: "gw"},
 		Spec: &v1alpha1.GatewaySpec{Egress: []*ateapipb.EgressRule{{
@@ -801,7 +802,7 @@ func TestServer_PendingTaskGetsGatewayRules(t *testing.T) {
 			ctx := context.Background()
 			mem := memory.NewStore()
 			sub := substratetest.NewServer(t)
-			srv := server.NewServer(mem, newTestTaskManager(sub))
+			srv := server.NewServer(mem, lock.NewMemoryLocker(), newTestTaskManager(sub))
 			if err := mem.SaveGateway(ctx, &v1alpha1.Gateway{
 				Metadata: &v1alpha1.ObjectMeta{Name: "gw"},
 				Spec: &v1alpha1.GatewaySpec{Egress: []*ateapipb.EgressRule{{
@@ -859,7 +860,7 @@ func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveGateway: %v", err)
 	}
-	if _, err := server.NewServer(mem, newTestTaskManager(sub)).CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
+	if _, err := server.NewServer(mem, lock.NewMemoryLocker(), newTestTaskManager(sub)).CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
 		Metadata: &v1alpha1.ObjectMeta{Name: "task"},
 		Spec: &v1alpha1.TaskSpec{
 			Profile:   &v1alpha1.Profile{Image: "alpine"},
@@ -878,7 +879,7 @@ func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 		{&failGetWorkspaceStore{Store: mem, err: storeErr}, `getting workspace "ws": store unavailable`},
 		{&failGetGatewayStore{Store: mem, err: storeErr}, `getting gateway "gw": store unavailable`},
 	} {
-		srv := server.NewServer(tc.st, newTestTaskManager(sub))
+		srv := server.NewServer(tc.st, lock.NewMemoryLocker(), newTestTaskManager(sub))
 		if _, err := srv.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Name: "task"}); status.Code(err) != codes.Internal || status.Convert(err).Message() != tc.wantMsg {
 			t.Errorf("ResumeTask: got %v, want Internal %q", err, tc.wantMsg)
 		}
@@ -893,7 +894,7 @@ func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 	if err := mem.DeleteWorkspace(ctx, "default", "ws"); err != nil {
 		t.Fatalf("DeleteWorkspace: %v", err)
 	}
-	srv := server.NewServer(mem, newTestTaskManager(sub))
+	srv := server.NewServer(mem, lock.NewMemoryLocker(), newTestTaskManager(sub))
 	if _, err := srv.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Name: "task"}); err != nil {
 		t.Errorf("ResumeTask: %v", err)
 	}
@@ -905,7 +906,7 @@ func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 // CreateGateway makes a new gateway and UpdateGateway replaces an existing
 // one; neither does the other's work.
 func TestServer_CreateAndUpdateGateway(t *testing.T) {
-	srv := server.NewServer(memory.NewStore(), newTestTaskManager(substratetest.NewServer(t)))
+	srv := server.NewServer(memory.NewStore(), lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t)))
 	ctx := context.Background()
 	// Every request carries timestamps, as a manifest copied from
 	// `ax get gateway` does. The server keeps its own.
@@ -953,7 +954,7 @@ func TestServer_CreateAndUpdateGateway(t *testing.T) {
 
 func TestServer_DirectTaskManagerLifecycle(t *testing.T) {
 	sub := substratetest.NewServer(t)
-	srv := server.NewServer(memory.NewStore(), newTestTaskManager(sub))
+	srv := server.NewServer(memory.NewStore(), lock.NewMemoryLocker(), newTestTaskManager(sub))
 	ctx := context.Background()
 
 	// 1. CreateTask creates the task's actor, suspended
@@ -1034,7 +1035,7 @@ func TestServer_DeleteTask_BlocksAndSetsDeleteTime(t *testing.T) {
 		}
 	})
 	rec := newTestTaskManager(sub)
-	srv := server.NewServer(st, rec)
+	srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 	ctx := context.Background()
 
 	_, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{
@@ -1066,7 +1067,7 @@ func TestServer_DeleteTask_ReconcileErrorRetainsTask(t *testing.T) {
 	st := memory.NewStore()
 	sub := substratetest.NewServer(t)
 	rec := newTestTaskManager(sub)
-	srv := server.NewServer(st, rec)
+	srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 	ctx := context.Background()
 
 	_, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{
@@ -1113,7 +1114,7 @@ func TestServer_DeleteTask_SetDeleteTimeError(t *testing.T) {
 	st := &failSaveTaskStore{Store: memory.NewStore()}
 	sub := substratetest.NewServer(t)
 	rec := newTestTaskManager(sub)
-	srv := server.NewServer(st, rec)
+	srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 	ctx := context.Background()
 
 	_, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{
@@ -1139,7 +1140,7 @@ func TestServer_DeleteTask_SetDeleteTimeError(t *testing.T) {
 func TestServer_ResumeAfterFailedDeleteClearsDeleteTime(t *testing.T) {
 	st := memory.NewStore()
 	sub := substratetest.NewServer(t)
-	srv := server.NewServer(st, newTestTaskManager(sub))
+	srv := server.NewServer(st, lock.NewMemoryLocker(), newTestTaskManager(sub))
 	ctx := context.Background()
 
 	if _, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{
@@ -1197,7 +1198,7 @@ func TestServer_SuspendTask_ReconcileErrorRetainsRunningState(t *testing.T) {
 	st := memory.NewStore()
 	sub := substratetest.NewServer(t)
 	rec := newTestTaskManager(sub)
-	srv := server.NewServer(st, rec)
+	srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 	ctx := context.Background()
 
 	if _, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
@@ -1234,7 +1235,7 @@ func TestServer_SuspendTask_ReconcileErrorRetainsRunningState(t *testing.T) {
 
 func TestServer_SuspendTask_SuccessUpdatesStoredState(t *testing.T) {
 	st := memory.NewStore()
-	srv := server.NewServer(st, newTestTaskManager(substratetest.NewServer(t)))
+	srv := server.NewServer(st, lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t)))
 	ctx := context.Background()
 
 	if _, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
@@ -1296,7 +1297,7 @@ func TestServer_ReadsActorStateFromSubstrate(t *testing.T) {
 	st := memory.NewStore()
 	sub := substratetest.NewServer(t)
 	rec := newTestTaskManager(sub)
-	srv := server.NewServer(st, rec)
+	srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 	ctx := context.Background()
 
 	for _, name := range []string{"observed-a", "observed-b"} {
@@ -1356,7 +1357,7 @@ func TestServer_ReadsActorStateFromSubstrate(t *testing.T) {
 
 func TestServer_CreateTask_InitialStateSuspended(t *testing.T) {
 	st := memory.NewStore()
-	srv := server.NewServer(st, newTestTaskManager(substratetest.NewServer(t)))
+	srv := server.NewServer(st, lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t)))
 	ctx := context.Background()
 
 	task, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{
@@ -1384,7 +1385,7 @@ func TestServer_CreateTask_ReconcileErrorMarksFailed(t *testing.T) {
 	sub := substratetest.NewServer(t)
 	sub.SetErrors(substratetest.Errors{SuspendActor: status.Error(codes.Internal, "substrate suspend actor failure")})
 	rec := newTestTaskManager(sub)
-	srv := server.NewServer(st, rec)
+	srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 	ctx := context.Background()
 
 	_, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{
@@ -1426,7 +1427,7 @@ func TestCreateTask_IgnoresServerAssignedFields(t *testing.T) {
 	// Provisioning fails so that the task reads back as CreateTask stored it; a
 	// successful CreateTask clears deleteTime on its own.
 	sub.SetErrors(substratetest.Errors{SuspendActor: status.Error(codes.Internal, "substrate suspend actor failure")})
-	srv := server.NewServer(memory.NewStore(), newTestTaskManager(sub))
+	srv := server.NewServer(memory.NewStore(), lock.NewMemoryLocker(), newTestTaskManager(sub))
 	ctx := context.Background()
 
 	copied := timestamppb.New(time.Unix(1, 0))
@@ -1462,7 +1463,7 @@ func TestServer_TransientSubstrateUnavailableRecovery(t *testing.T) {
 	sub := substratetest.NewServer(t)
 	sub.SetErrors(substratetest.Errors{CreateAtespace: status.Error(codes.DeadlineExceeded, "substrate control plane timed out")})
 	rec := newTestTaskManager(sub)
-	srv := server.NewServer(st, rec)
+	srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 	ctx := context.Background()
 
 	// 1. CreateTask while Substrate is unavailable records State=QUEUED (not FAILED)
@@ -1606,7 +1607,7 @@ func TestCreateTask_RejectsResumingTask(t *testing.T) {
 			st := memory.NewStore()
 			sub := substratetest.NewServer(t)
 			rec := newTestTaskManager(sub)
-			srv := server.NewServer(st, rec)
+			srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 			ctx := context.Background()
 
 			spec := &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}}
@@ -1655,7 +1656,7 @@ func TestCreateTask_RejectsResumingTask(t *testing.T) {
 // clears it, so the state is read from the actor again.
 func TestServer_SuccessClearsStoredFailure(t *testing.T) {
 	sub := substratetest.NewServer(t)
-	srv := server.NewServer(memory.NewStore(), newTestTaskManager(sub))
+	srv := server.NewServer(memory.NewStore(), lock.NewMemoryLocker(), newTestTaskManager(sub))
 	ctx := context.Background()
 
 	// createFailed creates a task whose actor exists but could not be
@@ -1702,7 +1703,7 @@ func TestCreateTask_RejectsUnimplementedFields(t *testing.T) {
 	st := memory.NewStore()
 	sub := substratetest.NewServer(t)
 	rec := newTestTaskManager(sub)
-	srv := server.NewServer(st, rec)
+	srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 	ctx := context.Background()
 
 	tests := []struct {
@@ -1806,7 +1807,7 @@ func TestServer_ActorUIDIsLiveAndNotStored(t *testing.T) {
 	st := memory.NewStore()
 	sub := substratetest.NewServer(t)
 	rec := newTestTaskManager(sub)
-	srv := server.NewServer(st, rec)
+	srv := server.NewServer(st, lock.NewMemoryLocker(), rec)
 	ctx := t.Context()
 	// Even a client-supplied UID must not enter storage.
 	if _, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
@@ -1867,4 +1868,13 @@ func TestServer_ActorUIDIsLiveAndNotStored(t *testing.T) {
 	if uid := got.GetStatus().GetActorUid(); uid != "" {
 		t.Errorf("UID after actor deletion = %q, want empty", uid)
 	}
+}
+
+func TestNewServer_RequiresLocker(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected NewServer to panic with nil locker")
+		}
+	}()
+	server.NewServer(memory.NewStore(), nil, newTestTaskManager(substratetest.NewServer(t)))
 }

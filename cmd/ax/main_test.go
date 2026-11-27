@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/google/ax/internal/controller"
+	"github.com/google/ax/internal/lock"
 	"github.com/google/ax/internal/server"
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/store/memory"
@@ -65,7 +66,7 @@ func TestApplyAtespace(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				srv := server.NewServer(s, newTestTaskManager(substratetest.NewServer(t))).GRPCServer()
+				srv := server.NewServer(s, lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t))).GRPCServer()
 				t.Cleanup(srv.Stop)
 				go func() { _ = srv.Serve(listener) }()
 
@@ -169,7 +170,7 @@ func TestRunApplyEmptyDocuments(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			srv := server.NewServer(s, newTestTaskManager(substratetest.NewServer(t))).GRPCServer()
+			srv := server.NewServer(s, lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t))).GRPCServer()
 			t.Cleanup(srv.Stop)
 			go func() { _ = srv.Serve(listener) }()
 
@@ -238,7 +239,7 @@ func TestRunGetResourceAliases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := server.NewServer(s, newTestTaskManager(substratetest.NewServer(t))).GRPCServer()
+	srv := server.NewServer(s, lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t))).GRPCServer()
 	t.Cleanup(srv.Stop)
 	go func() { _ = srv.Serve(listener) }()
 
@@ -348,7 +349,7 @@ func TestRunGetListsEveryPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := server.NewServer(s, newTestTaskManager(substratetest.NewServer(t))).GRPCServer()
+	srv := server.NewServer(s, lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t))).GRPCServer()
 	t.Cleanup(srv.Stop)
 	go func() { _ = srv.Serve(listener) }()
 
@@ -402,7 +403,7 @@ func TestRunDeleteTask(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 		close(deleted)
 	})
-	srv := server.NewServer(s, newTestTaskManager(sub)).GRPCServer()
+	srv := server.NewServer(s, lock.NewMemoryLocker(), newTestTaskManager(sub)).GRPCServer()
 	t.Cleanup(srv.Stop)
 	go func() { _ = srv.Serve(listener) }()
 
@@ -630,7 +631,7 @@ func TestParseGlobalArgsNamespacePrecedence(t *testing.T) {
 
 func TestRunDescribeShowsLiveActorUID(t *testing.T) {
 	sub := substratetest.NewServer(t)
-	srv := server.NewServer(memory.NewStore(), newTestTaskManager(sub))
+	srv := server.NewServer(memory.NewStore(), lock.NewMemoryLocker(), newTestTaskManager(sub))
 	if _, err := srv.CreateTask(t.Context(), &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
 		Metadata: &v1alpha1.ObjectMeta{Name: "identity"},
 		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}},

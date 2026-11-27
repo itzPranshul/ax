@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/ax/internal/lock"
 	"github.com/google/ax/internal/server"
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/store/memory"
@@ -81,7 +82,7 @@ func TestRunPromote(t *testing.T) {
 	t.Setenv("AX_HOME", t.TempDir())
 	start := func(kubeContext, namespace string) cluster {
 		c := cluster{sub: substratetest.NewServer(t), store: memory.NewStore()}
-		c.srv = server.NewServer(c.store, newTestTaskManager(c.sub))
+		c.srv = server.NewServer(c.store, lock.NewMemoryLocker(), newTestTaskManager(c.sub))
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)

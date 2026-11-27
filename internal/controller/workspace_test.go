@@ -25,6 +25,7 @@ import (
 
 	"github.com/google/ax/internal/apivalidation"
 	"github.com/google/ax/internal/controller"
+	"github.com/google/ax/internal/lock"
 	"github.com/google/ax/internal/substrate/substratetest"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	ateapipb "go.ate.dev/substrate/api/ateapi/v1"
@@ -144,7 +145,7 @@ func TestNeedsPrewarmSnapshot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			sub := substratetest.NewServer(t)
 			coord := &fakeSetupRunner{}
-			mgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
+			mgr := controller.NewWorkspaceManager(sub.Client(), lock.NewMemoryLocker(), controller.WorkspaceManagerOptions{
 				SetupRunner: coord,
 			})
 			st, err := mgr.Prepare(t.Context(), &v1alpha1.Workspace{
@@ -184,7 +185,7 @@ func TestWorkspaceManager_PrepareCoalesceAndDelete(t *testing.T) {
 			return nil
 		},
 	}
-	mgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
+	mgr := controller.NewWorkspaceManager(sub.Client(), lock.NewMemoryLocker(), controller.WorkspaceManagerOptions{
 		SetupRunner: coord,
 		RunnerImage: "ghcr.io/org/runner@sha256:222",
 	})
@@ -367,7 +368,7 @@ func TestWorkspaceManager_RetriesAndFailures(t *testing.T) {
 				return nil
 			},
 		}
-		mgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
+		mgr := controller.NewWorkspaceManager(sub.Client(), lock.NewMemoryLocker(), controller.WorkspaceManagerOptions{
 			SetupRunner:      coord,
 			MaxSetupAttempts: 2,
 		})
@@ -394,7 +395,7 @@ func TestWorkspaceManager_RetriesAndFailures(t *testing.T) {
 				return errors.New("npm ERR! code E404")
 			},
 		}
-		mgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
+		mgr := controller.NewWorkspaceManager(sub.Client(), lock.NewMemoryLocker(), controller.WorkspaceManagerOptions{
 			SetupRunner:      coord,
 			MaxSetupAttempts: 2,
 		})
@@ -424,7 +425,7 @@ func TestWorkspaceManager_RetriesAndFailures(t *testing.T) {
 			CreateEgressPolicy: status.Error(codes.InvalidArgument, "invalid hostname wildcard"),
 		})
 		coord := &fakeSetupRunner{}
-		mgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
+		mgr := controller.NewWorkspaceManager(sub.Client(), lock.NewMemoryLocker(), controller.WorkspaceManagerOptions{
 			SetupRunner:      coord,
 			MaxSetupAttempts: 3,
 		})
@@ -455,7 +456,7 @@ func TestWorkspaceManager_RetriesAndFailures(t *testing.T) {
 	t.Run("missing_actor_template_reports_template_creation_failed", func(t *testing.T) {
 		ctx := t.Context()
 		sub := substratetest.NewServer(t)
-		mgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
+		mgr := controller.NewWorkspaceManager(sub.Client(), lock.NewMemoryLocker(), controller.WorkspaceManagerOptions{
 			SetupRunner: &fakeSetupRunner{},
 		})
 		ws := &v1alpha1.Workspace{
@@ -480,7 +481,7 @@ func TestWorkspaceManager_RetriesAndFailures(t *testing.T) {
 		sub.SetErrors(substratetest.Errors{
 			CreateTag: status.Error(codes.InvalidArgument, "tag quota exceeded"),
 		})
-		mgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
+		mgr := controller.NewWorkspaceManager(sub.Client(), lock.NewMemoryLocker(), controller.WorkspaceManagerOptions{
 			SetupRunner:      &fakeSetupRunner{},
 			MaxSetupAttempts: 1,
 		})
@@ -507,7 +508,7 @@ func TestWorkspaceManager_RetriesAndFailures(t *testing.T) {
 		sub.SetErrors(substratetest.Errors{
 			CreateAtespace: status.Error(codes.DeadlineExceeded, "control plane timeout"),
 		})
-		mgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
+		mgr := controller.NewWorkspaceManager(sub.Client(), lock.NewMemoryLocker(), controller.WorkspaceManagerOptions{
 			SetupRunner: &fakeSetupRunner{},
 		})
 		ws := &v1alpha1.Workspace{
@@ -527,7 +528,7 @@ func TestWorkspaceManager_RetriesAndFailures(t *testing.T) {
 			CreateTag: status.Error(codes.Canceled, "context canceled"),
 		})
 		coord := &fakeSetupRunner{}
-		mgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
+		mgr := controller.NewWorkspaceManager(sub.Client(), lock.NewMemoryLocker(), controller.WorkspaceManagerOptions{
 			SetupRunner:      coord,
 			MaxSetupAttempts: 2,
 		})
@@ -571,7 +572,7 @@ func TestWorkspaceManager_ParallelProfilesUnderSharedLock(t *testing.T) {
 		},
 	}
 
-	mgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
+	mgr := controller.NewWorkspaceManager(sub.Client(), lock.NewMemoryLocker(), controller.WorkspaceManagerOptions{
 		SetupRunner: coord,
 	})
 	ws := &v1alpha1.Workspace{
@@ -600,4 +601,13 @@ func TestWorkspaceManager_ParallelProfilesUnderSharedLock(t *testing.T) {
 			t.Fatalf("parallel EnsureSnapshotTag failed: %v", err)
 		}
 	}
+}
+
+func TestNewWorkspaceManager_RequiresLocker(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected NewWorkspaceManager to panic with nil locker")
+		}
+	}()
+	controller.NewWorkspaceManager(substratetest.NewServer(t).Client(), nil)
 }

@@ -137,15 +137,13 @@ func main() {
 	manager := controller.NewTaskManager(subClient, defaultTemplate, defaultTemplateAtespace)
 	manager.RunnerVolumeImage = runnerVolumeImage
 	manager.GatewayStore = backend
-	workspaces := controller.NewWorkspaceManager(subClient, controller.WorkspaceManagerOptions{
-		Locker:      backend,
+	workspaces := controller.NewWorkspaceManager(subClient, backend, controller.WorkspaceManagerOptions{
 		Store:       backend,
 		SetupRunner: controller.NewHTTPSetupRunner(),
 		RunnerImage: runnerVolumeImage,
 	})
 	manager.WorkspaceManager = workspaces
-	srv := server.NewServer(backend, manager, server.Options{
-		Locker:           backend,
+	srv := server.NewServer(backend, backend, manager, server.Options{
 		WorkspaceManager: workspaces,
 	})
 

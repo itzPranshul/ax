@@ -65,7 +65,7 @@ var prewarmProfile = &v1alpha1.Profile{Image: "ghcr.io/org/agent@sha256:abc"}
 func newWorkspaceTestServer(t *testing.T) *server.Server {
 	t.Helper()
 	sub := substratetest.NewServer(t)
-	return server.NewServer(memory.NewStore(), newTestTaskManager(sub))
+	return server.NewServer(memory.NewStore(), lock.NewMemoryLocker(), newTestTaskManager(sub))
 }
 
 func newPrewarmWorkspaceTestServer(t *testing.T, coord controller.SetupRunner) (*server.Server, *substratetest.Server) {
@@ -78,13 +78,11 @@ func newPrewarmWorkspaceTestServerWithManager(t *testing.T, coord controller.Set
 	sub := substratetest.NewServer(t)
 	st := &ctxCheckingWorkspaceStore{Store: memory.NewStore()}
 	locker := lock.NewMemoryLocker()
-	wsMgr := controller.NewWorkspaceManager(sub.Client(), controller.WorkspaceManagerOptions{
-		Locker:      locker,
+	wsMgr := controller.NewWorkspaceManager(sub.Client(), locker, controller.WorkspaceManagerOptions{
 		Store:       st,
 		SetupRunner: coord,
 	})
-	srv := server.NewServer(st, newTestTaskManager(sub), server.Options{
-		Locker:           locker,
+	srv := server.NewServer(st, locker, newTestTaskManager(sub), server.Options{
 		WorkspaceManager: wsMgr,
 	})
 	return srv, sub, wsMgr

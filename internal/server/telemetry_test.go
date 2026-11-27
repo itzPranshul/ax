@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/ax/internal/lock"
 	"github.com/google/ax/internal/server"
 	"github.com/google/ax/internal/store/memory"
 	"github.com/google/ax/internal/substrate/substratetest"
@@ -45,7 +46,7 @@ func TestHandlerTracesRPCs(t *testing.T) {
 	// install a no-op provider instead.
 	t.Cleanup(func() { otel.SetTracerProvider(noop.NewTracerProvider()) })
 
-	srv := server.NewServer(memory.NewStore(), newTestTaskManager(substratetest.NewServer(t)))
+	srv := server.NewServer(memory.NewStore(), lock.NewMemoryLocker(), newTestTaskManager(substratetest.NewServer(t)))
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

@@ -158,8 +158,7 @@ type WorkspaceStore interface {
 
 // WorkspaceManagerOptions configures a WorkspaceManager.
 type WorkspaceManagerOptions struct {
-	Locker lock.Locker
-	Store  WorkspaceStore
+	Store WorkspaceStore
 	// SetupRunner runs setup in temporary setup actors. Without one, the
 	// manager does not pre-warm Workspace snapshots.
 	SetupRunner SetupRunner
@@ -184,15 +183,15 @@ type WorkspaceManager struct {
 	maxSetupAttempts int
 }
 
-// NewWorkspaceManager creates a WorkspaceManager backed by client.
-func NewWorkspaceManager(client *substrate.Client, opts ...WorkspaceManagerOptions) *WorkspaceManager {
+// NewWorkspaceManager creates a WorkspaceManager backed by client and locker.
+// locker must be shared by all ax-server replicas.
+func NewWorkspaceManager(client *substrate.Client, locker lock.Locker, opts ...WorkspaceManagerOptions) *WorkspaceManager {
+	if locker == nil {
+		panic("controller: NewWorkspaceManager requires a non-nil Locker")
+	}
 	var opt WorkspaceManagerOptions
 	if len(opts) > 0 {
 		opt = opts[0]
-	}
-	locker := opt.Locker
-	if locker == nil {
-		locker = lock.NewMemoryLocker()
 	}
 	attempts := opt.MaxSetupAttempts
 	if attempts <= 0 {

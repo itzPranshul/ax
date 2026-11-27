@@ -43,12 +43,10 @@ import (
 
 // Options configures the AX API Server.
 type Options struct {
-	// Locker serializes changes to a resource. It must be shared by all
-	// ax-server replicas; it defaults to an in-process lock.MemoryLocker.
-	Locker lock.Locker
 	// WorkspaceManager manages Workspace snapshot pre-warming and Tag cleanup.
 	// When omitted, NewServer constructs one backed by taskManager's Substrate
-	// client and Locker; it has no SetupRunner, so it does not pre-warm.
+	// client and the server's Locker; it has no SetupRunner, so it does not
+	// pre-warm.
 	WorkspaceManager *controller.WorkspaceManager
 }
 
@@ -65,8 +63,12 @@ type Server struct {
 	grpcServer *grpc.Server
 }
 
-// NewServer creates a new AX API server.
-func NewServer(s store.Store, taskManager *controller.TaskManager, opts ...Options) *Server {
+// NewServer creates a new AX API server. locker serializes changes to a
+// resource and must be shared by all ax-server replicas.
+func NewServer(s store.Store, locker lock.Locker, taskManager *controller.TaskManager, opts ...Options) *Server {
+	if locker == nil {
+		panic("server: NewServer requires a non-nil Locker")
+	}
 	if taskManager == nil || taskManager.Client() == nil {
 		panic("server: NewServer requires a non-nil TaskManager with a Substrate client")
 	}
@@ -74,15 +76,10 @@ func NewServer(s store.Store, taskManager *controller.TaskManager, opts ...Optio
 	if len(opts) > 0 {
 		opt = opts[0]
 	}
-	locker := opt.Locker
-	if locker == nil {
-		locker = lock.NewMemoryLocker()
-	}
 	workspaces := opt.WorkspaceManager
 	if workspaces == nil {
-		workspaces = controller.NewWorkspaceManager(taskManager.Client(), controller.WorkspaceManagerOptions{
-			Locker: locker,
-			Store:  s,
+		workspaces = controller.NewWorkspaceManager(taskManager.Client(), locker, controller.WorkspaceManagerOptions{
+			Store: s,
 		})
 	}
 
